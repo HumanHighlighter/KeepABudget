@@ -70,7 +70,7 @@ struct IncomeHistoryView: View {
             Button("Cancel", role: .cancel) { }
             Button("Undo", role: .destructive) { performUndo() }
         } message: {
-            Text("This reverses every category change this paycheck made and removes it from history. This cannot be undone.")
+            Text("Reverses every category change from this paycheck. Cannot be undone.")
         }
         .sheet(isPresented: $showingEditSheet) {
             AddIncomeView(categories: categories, prefillAmount: editPrefillAmount, prefillNote: editPrefillNote, prefillDate: editPrefillDate)

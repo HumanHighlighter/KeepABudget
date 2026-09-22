@@ -46,7 +46,7 @@ struct AddTransactionView: View {
             Form {
                 if isPaycheckLinked {
                     Section {
-                        Text("This came from a paycheck distribution, so it can't be edited on its own — editing or undoing the whole paycheck keeps every category it touched in sync.")
+                        Text("This came from a paycheck. Edit or undo the paycheck instead.")
                             .font(.subheadline)
                     }
                     Section {
@@ -65,11 +65,11 @@ struct AddTransactionView: View {
 
                     TextField("0.00", text: $amountText)
                         .keyboardType(.decimalPad)
-                    TextField(isTransferLeg ? "Note" : "Note (e.g. Groceries, gas)", text: $note)
+                    TextField("Note", text: $note)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
 
                     if isTransferLeg {
-                        Text("This is one side of a transfer — editing the amount adjusts both sides together so the books stay balanced.")
+                        Text("Part of a transfer — editing adjusts both sides.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }

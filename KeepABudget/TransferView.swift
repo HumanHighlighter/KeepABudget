@@ -65,7 +65,7 @@ struct TransferView: View {
                             .foregroundStyle(.red)
                     }
                 } footer: {
-                    Text("Categories with a $0 or negative balance aren't shown as a source — there's nothing to transfer.")
+                    Text("Only categories with a positive balance can be a source.")
                 }
 
                 Section {

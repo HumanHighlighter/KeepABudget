@@ -13,14 +13,20 @@ struct CategoryDetailView: View {
     @State private var showingEditTransaction = false
     @State private var showingTransfer = false
 
-    private var sortedTransactions: [Transaction] {
-        category.transactions.sorted { $0.date > $1.date }
-    }
+    // Previously these were computed properties, re-sorting (and, for the
+    // chart, re-summing) the category's entire transaction history on
+    // *every* view render — including renders triggered by unrelated state
+    // changes like a sheet opening. For a category with a long history that
+    // added up. Caching them and refreshing only when the transaction count
+    // changes keeps the work tied to actual data changes instead of redraws.
+    @State private var sortedTransactions: [Transaction] = []
+    @State private var runningBalancePoints: [(date: Date, balance: Double)] = []
 
-    private var runningBalancePoints: [(date: Date, balance: Double)] {
+    private func recomputeCaches() {
+        sortedTransactions = category.transactions.sorted { $0.date > $1.date }
         let chronological = category.transactions.sorted { $0.date < $1.date }
         var total = 0.0
-        return chronological.map { txn in
+        runningBalancePoints = chronological.map { txn in
             total += txn.amount
             return (date: txn.date, balance: total)
         }
@@ -57,7 +63,7 @@ struct CategoryDetailView: View {
                         .tint(balanceColor)
                 }
                 if isOverspent {
-                    Label("Overspent — this category is negative", systemImage: "exclamationmark.triangle.fill")
+                    Label("Overspent", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.red)
                 }
@@ -128,6 +134,13 @@ struct CategoryDetailView: View {
         .sheet(isPresented: $showingTransfer) {
             TransferView(categories: allCategories, initialSourceID: category.id)
         }
+        .onAppear { recomputeCaches() }
+        .onChange(of: category.transactions.count) { _, _ in recomputeCaches() }
+        // Editing an existing transaction's amount (not just adding/removing
+        // one) changes currentBalance without changing the count, so that's
+        // watched too — otherwise an edited amount wouldn't show up in the
+        // history list or chart until the screen was reopened.
+        .onChange(of: category.currentBalance) { _, _ in recomputeCaches() }
     }
 
     private var balanceColor: Color {

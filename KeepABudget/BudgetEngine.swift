@@ -240,11 +240,20 @@ enum BudgetEngine {
     /// your money sits before you spend it, estimated from total funds on
     /// hand divided by your average daily spending over the last 30 days.
     /// Returns nil if there's no spending history yet to estimate from.
-    static func ageOfMoneyDays(categories: [BudgetCategory], asOf now: Date = .now) -> Int? {
+    static func ageOfMoneyDays(categories: [BudgetCategory], context: ModelContext, asOf now: Date = .now) -> Int? {
         let thirtyDaysAgo = Calendar.current.date(byAdding: .day, value: -30, to: now) ?? now
-        let recentSpending = categories
-            .flatMap { $0.transactions }
-            .filter { $0.amount < 0 && $0.date >= thirtyDaysAgo && $0.date <= now }
+        // Previously: categories.flatMap { $0.transactions }.filter { ... }
+        // That faulted in every transaction ever recorded, for every
+        // category, just to look at the last 30 days — and reran on every
+        // ContentView redraw (adding a category, closing a sheet, etc.).
+        // A predicate-based fetch pulls only the rows that matter, and gets
+        // steadily cheaper relative to full history as that history grows.
+        let descriptor = FetchDescriptor<Transaction>(
+            predicate: #Predicate<Transaction> { txn in
+                txn.amount < 0 && txn.date >= thirtyDaysAgo && txn.date <= now
+            }
+        )
+        let recentSpending = ((try? context.fetch(descriptor)) ?? [])
             .reduce(0) { $0 + abs($1.amount) }
 
         guard recentSpending > 0 else { return nil }

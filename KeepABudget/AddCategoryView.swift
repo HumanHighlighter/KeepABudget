@@ -46,9 +46,9 @@ struct AddCategoryView: View {
         NavigationStack {
             Form {
                 Section("Category") {
-                    TextField("Name (e.g. Food, Rent, Shoes Fund)", text: $name)
+                    TextField("Name", text: $name)
                     if !isNetSavings {
-                        TextField("Group (optional, e.g. Bills)", text: $groupName)
+                        TextField("Group (optional)", text: $groupName)
                     }
                 }
 
@@ -59,22 +59,22 @@ struct AddCategoryView: View {
                     } header: {
                         Text("Goal Amount")
                     } footer: {
-                        Text("How much this category should hold when full. Each paycheck tops it up toward this amount, and it shows progress like \"$82 / $150\" — green once it's met.")
+                        Text("Full amount for this category. Paychecks top it up toward this.")
                     }
 
                     Section {
-                        TextField("No cap — top up as much as possible", text: $monthlyContributionText)
+                        TextField("No cap", text: $monthlyContributionText)
                             .keyboardType(.decimalPad)
                     } header: {
                         Text("Monthly Contribution (Optional)")
                     } footer: {
-                        Text("For big goals (like $2000 for a computer), cap how much this category can take from any one paycheck — e.g. $50 — so it doesn't crowd out smaller categories competing for the same leftover money.")
+                        Text("Caps how much this category can take from one paycheck, so large goals don't crowd out small ones.")
                     }
 
                     Section {
                         Toggle("Required", isOn: $isRequired)
                     } footer: {
-                        Text("Required categories (rent, groceries) are topped up first from every paycheck. Optional categories (a shoe fund, hobbies) only start receiving money once every Required category's need is met.")
+                        Text("Required categories are funded first each paycheck. Optional ones get what's left.")
                     }
                 }
 
@@ -82,7 +82,7 @@ struct AddCategoryView: View {
                     Section {
                         Button("Delete Category", role: .destructive) { delete() }
                     } footer: {
-                        Text("If there's money in this category, it moves to Net Savings first — nothing is lost.")
+                        Text("Any balance moves to Net Savings first.")
                     }
                 }
             }

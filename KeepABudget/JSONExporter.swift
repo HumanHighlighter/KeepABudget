@@ -6,6 +6,39 @@ struct TransactionExport: Codable {
     var amount: Double
     var note: String
     var date: Date
+    /// Which paycheck (if any) produced this transaction — preserved so a
+    /// restored transaction still shows as paycheck-linked (protected from
+    /// direct editing, and reversible via "undo this paycheck") instead of
+    /// silently becoming an ordinary editable transaction after a restore.
+    var incomeEventID: UUID?
+    /// Shared with the other leg of a transfer — preserved so editing or
+    /// deleting one leg after a restore still keeps the other leg in sync.
+    var transferPairID: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case id, amount, note, date, incomeEventID, transferPairID
+    }
+
+    init(id: UUID, amount: Double, note: String, date: Date, incomeEventID: UUID? = nil, transferPairID: UUID? = nil) {
+        self.id = id
+        self.amount = amount
+        self.note = note
+        self.date = date
+        self.incomeEventID = incomeEventID
+        self.transferPairID = transferPairID
+    }
+
+    // Backward-compatible with backups made before these two fields
+    // existed — a missing key decodes as nil rather than failing.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        amount = try container.decode(Double.self, forKey: .amount)
+        note = try container.decode(String.self, forKey: .note)
+        date = try container.decode(Date.self, forKey: .date)
+        incomeEventID = try container.decodeIfPresent(UUID.self, forKey: .incomeEventID)
+        transferPairID = try container.decodeIfPresent(UUID.self, forKey: .transferPairID)
+    }
 }
 
 struct CategoryExport: Codable {
@@ -29,10 +62,43 @@ struct IncomeEventExport: Codable {
     var note: String
 }
 
+struct RecurringExpenseExport: Codable {
+    var id: UUID
+    var name: String
+    var amount: Double
+    var categoryID: UUID?
+    var frequency: String
+    var nextDueDate: Date
+    var isActive: Bool
+}
+
 struct BudgetExport: Codable {
     var exportedAt: Date
     var categories: [CategoryExport]
     var incomeEvents: [IncomeEventExport]
+    var recurringExpenses: [RecurringExpenseExport]
+
+    enum CodingKeys: String, CodingKey {
+        case exportedAt, categories, incomeEvents, recurringExpenses
+    }
+
+    init(exportedAt: Date, categories: [CategoryExport], incomeEvents: [IncomeEventExport], recurringExpenses: [RecurringExpenseExport]) {
+        self.exportedAt = exportedAt
+        self.categories = categories
+        self.incomeEvents = incomeEvents
+        self.recurringExpenses = recurringExpenses
+    }
+
+    // Custom decoding so backups made before this field existed (no
+    // "recurringExpenses" key at all) still import cleanly instead of
+    // failing to decode — they just come in with none.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        exportedAt = try container.decode(Date.self, forKey: .exportedAt)
+        categories = try container.decode([CategoryExport].self, forKey: .categories)
+        incomeEvents = try container.decode([IncomeEventExport].self, forKey: .incomeEvents)
+        recurringExpenses = try container.decodeIfPresent([RecurringExpenseExport].self, forKey: .recurringExpenses) ?? []
+    }
 }
 
 enum JSONExporter {
@@ -72,6 +138,7 @@ enum JSONExporter {
     static func exportData(context: ModelContext) throws -> Data {
         let categories = try context.fetch(FetchDescriptor<BudgetCategory>())
         let incomeEvents = try context.fetch(FetchDescriptor<IncomeEvent>())
+        let recurringExpenses = try context.fetch(FetchDescriptor<RecurringExpense>())
 
         let categoryExports = categories.map { category in
             CategoryExport(
@@ -86,7 +153,7 @@ enum JSONExporter {
                 sortOrder: category.sortOrder,
                 createdDate: category.createdDate,
                 transactions: category.transactions.map {
-                    TransactionExport(id: $0.id, amount: $0.amount, note: $0.note, date: $0.date)
+                    TransactionExport(id: $0.id, amount: $0.amount, note: $0.note, date: $0.date, incomeEventID: $0.incomeEvent?.id, transferPairID: $0.transferPairID)
                 }
             )
         }
@@ -95,7 +162,19 @@ enum JSONExporter {
             IncomeEventExport(id: $0.id, totalAmount: $0.totalAmount, date: $0.date, note: $0.note)
         }
 
-        let export = BudgetExport(exportedAt: .now, categories: categoryExports, incomeEvents: incomeExports)
+        let recurringExports = recurringExpenses.map {
+            RecurringExpenseExport(
+                id: $0.id,
+                name: $0.name,
+                amount: $0.amount,
+                categoryID: $0.category?.id,
+                frequency: $0.frequencyRaw,
+                nextDueDate: $0.nextDueDate,
+                isActive: $0.isActive
+            )
+        }
+
+        let export = BudgetExport(exportedAt: .now, categories: categoryExports, incomeEvents: incomeExports, recurringExpenses: recurringExports)
 
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

@@ -100,15 +100,11 @@ struct ContentView: View {
                 ))
                 .onAppear {
                     BudgetEngine.ensureNetSavingsExists(categories: allCategoriesUnsorted, context: context)
-                    RecurringExpenseEngine.processDueExpenses(context: context)
-                    JSONExporter.exportIfNeeded(context: context)
-                    updateLastExportMessage()
+                    runForegroundMaintenance()
                 }
                 .onChange(of: scenePhase) { _, newPhase in
                     if newPhase == .active {
-                        RecurringExpenseEngine.processDueExpenses(context: context)
-                        JSONExporter.exportIfNeeded(context: context)
-                        updateLastExportMessage()
+                        runForegroundMaintenance()
                     }
                 }
         }
@@ -155,7 +151,7 @@ struct ContentView: View {
             Button("Merge with Existing Data") { performImport(mode: .merge) }
             Button("Cancel", role: .cancel) { pendingImportURL = nil }
         } message: {
-            Text("Replace deletes everything currently in the app first, then loads the file. Merge adds new categories and transactions, skipping ones that look like duplicates — and merges any Net Savings category into your existing one rather than creating a second.")
+            Text("Replace deletes everything first, then loads the file. Merge adds new items and skips duplicates.")
         }
     }
 
@@ -194,7 +190,7 @@ struct ContentView: View {
                 Spacer()
                 totalAvailableText
             }
-            if let age = BudgetEngine.ageOfMoneyDays(categories: allCategoriesUnsorted) {
+            if let age = BudgetEngine.ageOfMoneyDays(categories: allCategoriesUnsorted, context: context) {
                 HStack {
                     Text("Age of Money")
                     Spacer()
@@ -366,7 +362,7 @@ struct ContentView: View {
         let succeeded = JSONExporter.export(context: context)
         updateLastExportMessage()
         exportConfirmationMessage = succeeded
-            ? "Saved to the app's Documents folder (Files app → On My iPhone → KeepABudget). This copy won't survive the app being deleted — use \"Save Backup To...\" for that."
+            ? "Saved to Files → On My iPhone → KeepABudget. Won't survive an app deletion — use \"Save Backup To...\" for that."
             : "Something went wrong saving the backup."
         showingExportConfirmation = true
     }
@@ -375,6 +371,21 @@ struct ContentView: View {
         guard let data = try? JSONExporter.exportData(context: context) else { return }
         exportDocument = BackupDocument(data: data)
         showingFileExporter = true
+    }
+
+    /// Recurring-expense catch-up and the daily backup export both touch
+    /// disk and were previously run directly inside .onAppear/.onChange —
+    /// i.e. synchronously, in the middle of the app-open or app-switch
+    /// transition, which is exactly when a hitch is most visible. Wrapping
+    /// them in a Task defers the work to the next run loop tick, after the
+    /// current frame has already rendered, so the transition itself stays
+    /// smooth even though the same total work still happens moments later.
+    private func runForegroundMaintenance() {
+        Task { @MainActor in
+            RecurringExpenseEngine.processDueExpenses(context: context)
+            JSONExporter.exportIfNeeded(context: context)
+            updateLastExportMessage()
+        }
     }
 
     private func updateLastExportMessage() {
@@ -403,9 +414,9 @@ struct ContentView: View {
     private func summarize(_ result: ImportResult, mode: ImportMode) -> String {
         switch mode {
         case .replaceAll:
-            return "Replaced all data. Imported \(result.categoriesAdded) categories, \(result.transactionsAdded) transactions, and \(result.incomeEventsAdded) income events."
+            return "Replaced all data. Imported \(result.categoriesAdded) categories, \(result.transactionsAdded) transactions, \(result.incomeEventsAdded) income events, and \(result.recurringExpensesAdded) recurring expenses."
         case .merge:
-            return "Added \(result.categoriesAdded) new category(ies), matched \(result.categoriesMatched) existing one(s). Added \(result.transactionsAdded) transaction(s), skipped \(result.transactionsSkippedAsDuplicate) as duplicates. Added \(result.incomeEventsAdded) income event(s), skipped \(result.incomeEventsSkippedAsDuplicate) as duplicates."
+            return "Added \(result.categoriesAdded) new category(ies), matched \(result.categoriesMatched) existing one(s). Added \(result.transactionsAdded) transaction(s), skipped \(result.transactionsSkippedAsDuplicate) as duplicates. Added \(result.incomeEventsAdded) income event(s), skipped \(result.incomeEventsSkippedAsDuplicate) as duplicates. Added \(result.recurringExpensesAdded) recurring expense(s), skipped \(result.recurringExpensesSkippedAsDuplicate) as duplicates."
         }
     }
 }
@@ -500,12 +511,12 @@ private struct CategoryAlertsModifier: ViewModifier {
                 Button("Cancel", role: .cancel) { }
                 Button("Reset", role: .destructive) { onReset() }
             } message: {
-                Text("This permanently deletes every category, transaction, and income entry. This cannot be undone.")
+                Text("Deletes every category, transaction, and income entry. Cannot be undone.")
             }
             .alert("Net Savings Can't Be Deleted", isPresented: $showingNetSavingsDeleteAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text("Every budget needs a Net Savings category — it's managed automatically and can't be removed.")
+                Text("It's required and managed automatically.")
             }
             .alert("Delete \(categoryPendingDeletionName ?? "Category")?", isPresented: $showingDeleteConfirmation) {
                 Button("Cancel", role: .cancel) { onCancelDelete() }

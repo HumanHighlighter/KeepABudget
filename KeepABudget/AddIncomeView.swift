@@ -73,7 +73,7 @@ struct AddIncomeView: View {
                 } header: {
                     Text("Default Income")
                 } footer: {
-                    Text("Saved automatically — this is what gets used below whenever \"Use default amount\" is on. Editable here anytime, e.g. after a raise.")
+                    Text("Used whenever \"Use default amount\" is on.")
                 }
 
                 Section("This Paycheck") {
@@ -82,7 +82,7 @@ struct AddIncomeView: View {
                         TextField("0.00", text: $amountText)
                             .keyboardType(.decimalPad)
                     }
-                    TextField("Note (e.g. Paycheck June 1)", text: $note)
+                    TextField("Note (optional)", text: $note)
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                 }
 
@@ -95,15 +95,15 @@ struct AddIncomeView: View {
                 } header: {
                     Text("Savings Cut")
                 } footer: {
-                    Text("Once every Required category is topped up, this % of what's left goes straight to Net Savings before Optional categories get anything. 0 = off.")
+                    Text("% of leftover money sent to Net Savings before Optional categories. 0 = off.")
                 }
 
                 Section {
                     Toggle("Assign to specific categories only", isOn: $isTargeted)
                 } footer: {
                     Text(isTargeted
-                        ? "This amount goes only to the categories you assign below — everything else stays untouched, with any leftover falling to Net Savings."
-                        : "Required categories are topped up first, then your savings cut (if set), then Optional categories with what's left, then anything remaining goes to Net Savings.")
+                        ? "Only the categories you assign below get money. Leftover goes to Net Savings."
+                        : "Required first, then your savings cut, then Optional, then Net Savings.")
                 }
 
                 if isTargeted {
@@ -131,7 +131,7 @@ struct AddIncomeView: View {
                                 .foregroundStyle(.secondary)
                         }
                         if overAssigned {
-                            Text("Assigned amounts add up to more than the total. Lower one of them.")
+                            Text("Assigned total exceeds the paycheck amount.")
                                 .font(.caption)
                                 .foregroundStyle(.red)
                         }

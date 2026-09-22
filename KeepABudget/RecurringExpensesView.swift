@@ -36,7 +36,7 @@ struct RecurringExpensesView: View {
         .navigationTitle("Recurring Expenses")
         .overlay {
             if expenses.isEmpty {
-                ContentUnavailableView("No Recurring Expenses", systemImage: "arrow.triangle.2.circlepath", description: Text("Add one for things like rent or a gym membership that come out automatically on a schedule."))
+                ContentUnavailableView("No Recurring Expenses", systemImage: "arrow.triangle.2.circlepath", description: Text("Spends from a category automatically on a schedule."))
             }
         }
         .toolbar {
@@ -78,7 +78,7 @@ struct AddRecurringExpenseView: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Name (e.g. Rent, Gym Membership)", text: $name)
+                TextField("Name", text: $name)
                 TextField("0.00", text: $amountText)
                     .keyboardType(.decimalPad)
                 Picker("Category", selection: $selectedCategoryID) {

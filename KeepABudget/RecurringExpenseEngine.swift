@@ -23,14 +23,28 @@ enum RecurringExpenseEngine {
     static func processDueExpenses(context: ModelContext, now: Date = .now) {
         guard let expenses = try? context.fetch(FetchDescriptor<RecurringExpense>()) else { return }
 
+        // Applies each due occurrence directly (rather than calling
+        // BudgetEngine.spend, which saves after every single call) and
+        // saves once at the end. With several expenses each catching up on
+        // missed occurrences, per-iteration saving meant a burst of
+        // synchronous disk writes on every app launch/foreground — enough
+        // to be felt as a stutter right when the app appears.
+        var didProcessAny = false
         for expense in expenses where expense.isActive {
             guard let category = expense.category else { continue }
             var safety = 0
             while expense.nextDueDate <= now && safety < 24 {
-                BudgetEngine.spend(amount: expense.amount, from: category, note: expense.name, date: expense.nextDueDate, context: context)
+                let txn = Transaction(amount: -abs(expense.amount), note: expense.name, date: expense.nextDueDate, category: category)
+                context.insert(txn)
+                category.currentBalance -= abs(expense.amount)
                 expense.nextDueDate = nextDate(after: expense.nextDueDate, frequency: expense.frequency)
                 safety += 1
+                didProcessAny = true
             }
+        }
+
+        if didProcessAny {
+            try? context.save()
         }
     }
 }
